@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    The swanctl driver now copies ``/etc/passwd`` and ``/etc/group`` into
+    the per-router configuration directory, which the namespace wrapper
+    mounts over ``/etc``. A charon built to drop privileges to a user
+    and group (``--with-user`` and ``--with-group``, as Alpine Linux
+    builds it) failed to start with ``invalid uid/gid`` without them.

@@ -14,6 +14,7 @@
 #    under the License.
 
 import os
+import shutil
 import time
 import warnings
 
@@ -457,6 +458,15 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
             self.vpnservice)
         self.copy_and_overwrite(cfg.CONF.strongswan.default_config_area,
                                 self._get_config_filename('strongswan.d'))
+
+        # The namespace wrapper mounts this directory over /etc. A charon
+        # built to drop privileges (--with-user/--with-group, as on Alpine)
+        # looks its user and group up there and aborts with "invalid
+        # uid/gid" if they are missing.
+        for name in ('passwd', 'group'):
+            src = os.path.join('/etc', name)
+            if os.path.isfile(src):
+                shutil.copyfile(src, self._get_config_filename(name))
 
     def _extract_and_record_connection_status(self, status_output):
         """Parse 'swanctl --list-sas' output and record the status.

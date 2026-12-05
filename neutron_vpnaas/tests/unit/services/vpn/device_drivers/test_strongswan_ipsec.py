@@ -208,6 +208,37 @@ class TestSwanctlProcess(base.BaseTestCase):
             cfg.CONF.strongswan.default_config_area,
             self.process._get_config_filename('strongswan.d'))
 
+    def _ensure_configs_with_etc_files(self, present):
+        # Only /etc/passwd and /etc/group are faked: the templates are
+        # still looked up on disk.
+        isfile = os.path.isfile
+
+        def fake_isfile(path):
+            if path in ('/etc/passwd', '/etc/group'):
+                return present
+            return isfile(path)
+
+        with mock.patch.object(strongswan_ipsec.SwanctlProcess,
+                               'copy_and_overwrite'), \
+                mock.patch.object(strongswan_ipsec.os.path, 'isfile',
+                                  side_effect=fake_isfile), \
+                mock.patch.object(strongswan_ipsec.shutil,
+                                  'copyfile') as mock_copyfile:
+            self.process.ensure_configs()
+        return mock_copyfile
+
+    def test_ensure_configs_copies_passwd_and_group(self):
+        mock_copyfile = self._ensure_configs_with_etc_files(True)
+        mock_copyfile.assert_has_calls([
+            mock.call('/etc/passwd',
+                      self.process._get_config_filename('passwd')),
+            mock.call('/etc/group',
+                      self.process._get_config_filename('group'))])
+
+    def test_ensure_configs_without_passwd_and_group(self):
+        mock_copyfile = self._ensure_configs_with_etc_files(False)
+        mock_copyfile.assert_not_called()
+
     @mock.patch.object(strongswan_ipsec.SwanctlProcess,
                        '_get_strongswan_piddir', return_value='/var/run')
     @mock.patch.object(ipsec_utils, 'execute', return_value='')
