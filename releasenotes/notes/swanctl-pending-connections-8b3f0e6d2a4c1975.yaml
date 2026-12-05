@@ -1,0 +1,8 @@
+---
+fixes:
+  - |
+    With the swanctl driver, IPsec site connections no longer stay in
+    ``PENDING_CREATE`` once their tunnel is up. charon initiates the
+    connections asynchronously, so their CHILD_SA is usually installed
+    after the agent's sync, and the status it then reported was ignored
+    by the server for connections still pending.

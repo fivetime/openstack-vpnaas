@@ -19,6 +19,7 @@ import time
 import warnings
 
 from neutron_lib import constants
+from neutron_lib.plugins import utils as plugin_utils
 from neutron_lib.utils import file as file_utils
 from oslo_config import cfg
 from oslo_log import log as logging
@@ -483,7 +484,10 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
             self.connection_status = {}
             return
         # Reset any status recorded in previous iterations so only the
-        # connections reported by charon in this run are kept.
+        # connections reported by charon in this run are kept. The
+        # status is parsed again on every report, so keep the
+        # updated_pending_status flags that have not been reported yet.
+        previous = self.connection_status
         self.connection_status = {}
         for line in status_output.split('\n'):
             m = self.STATUS_PATTERN.search(line)
@@ -491,6 +495,19 @@ class SwanctlProcess(ipsec.BaseSwanProcess):
                 self._record_connection_status(
                     m.group(1),
                     self.STATUS_MAP.get(m.group(2), constants.DOWN))
+        for conn_id, conn_status in self.connection_status.items():
+            if previous.get(conn_id, {}).get('updated_pending_status'):
+                conn_status['updated_pending_status'] = True
+        # charon initiates the connections asynchronously, so a CHILD_SA
+        # usually comes up after the sync that set the flags above. The
+        # server only moves a connection out of PENDING_* when it is
+        # reported with updated_pending_status: set it for the
+        # connections still pending in this service.
+        for conn in self.vpnservice['ipsec_site_connections']:
+            conn_status = self.connection_status.get(conn['id'])
+            if conn_status and plugin_utils.in_pending_status(conn['status']):
+                conn_status['updated_pending_status'] = True
+                conn['status'] = conn_status['status']
 
     def _wait_for_charon_ready(self, timeout=10):
         """Wait for the charon daemon to accept VICI connections.

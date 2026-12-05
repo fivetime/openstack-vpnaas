@@ -94,6 +94,48 @@ class TestSwanctlProcess(base.BaseTestCase):
             constants.DOWN,
             self.process.connection_status[FAKE_CONN2_ID]['status'])
 
+    def _set_conn2_status(self, status):
+        for conn in self.vpnservice['ipsec_site_connections']:
+            if conn['id'] == FAKE_CONN2_ID:
+                conn['status'] = status
+
+    def test_extract_connection_status_pending_connection(self):
+        # The CHILD_SA came up after the sync: the connection is still
+        # pending in the service, so it is reported with the flag.
+        self._set_conn2_status(constants.PENDING_CREATE)
+        self.process._extract_and_record_connection_status(
+            SWANCTL_INSTALLED_STATUS)
+        self.assertEqual(
+            {'status': constants.ACTIVE, 'updated_pending_status': True},
+            self.process.connection_status[FAKE_CONN2_ID])
+        conn2 = [conn for conn in self.vpnservice['ipsec_site_connections']
+                 if conn['id'] == FAKE_CONN2_ID][0]
+        self.assertEqual(constants.ACTIVE, conn2['status'])
+
+    def test_extract_connection_status_keeps_unreported_flag(self):
+        # Process.update() flagged the connection while it was
+        # connecting; the next parse must not drop the flag.
+        self._set_conn2_status(constants.DOWN)
+        self.process.connection_status = {
+            FAKE_CONN2_ID: {'status': constants.DOWN,
+                            'updated_pending_status': True}}
+        self.process._extract_and_record_connection_status(
+            SWANCTL_INSTALLED_STATUS)
+        self.assertEqual(
+            {'status': constants.ACTIVE, 'updated_pending_status': True},
+            self.process.connection_status[FAKE_CONN2_ID])
+
+    def test_extract_connection_status_not_pending(self):
+        self._set_conn2_status(constants.DOWN)
+        self.process.connection_status = {
+            FAKE_CONN2_ID: {'status': constants.DOWN,
+                            'updated_pending_status': False}}
+        self.process._extract_and_record_connection_status(
+            SWANCTL_INSTALLED_STATUS)
+        self.assertEqual(
+            {'status': constants.ACTIVE, 'updated_pending_status': False},
+            self.process.connection_status[FAKE_CONN2_ID])
+
     def test_extract_connection_status_empty(self):
         self.process.connection_status = {FAKE_CONN1_ID: {'status': 'foo'}}
         self.process._extract_and_record_connection_status('')
